@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Plataforma multi-carrera de malla curricular interactiva y constructor de horarios.">
+    <title>Malla Interactiva & Horarios — Multi-Carrera</title>
+    <!-- SheetJS para soporte de archivos .xlsx / .xls -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+    <style>
+        :root {
+            --bg-canvas: #0b0d13;
+            --bg-surface: #121620;
+            --bg-elevated: #1a202e;
+            --bg-hover: #232b3d;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.18);
+            --accent-primary: #3b82f6;
+            --accent-cursando: #f59e0b;
+            --accent-pasado: #10b981;
+            --accent-danger: #ef4444;
+            --accent-purple: #8b5cf6;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 1.5rem;
+            padding-bottom: 110px;
+            line-height: 1.45;
+            overflow-x: hidden;
+        }
+
+        .tabular {
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Barra Superior de Perfil Multi-Carrera */
+        .profile-bar {
+            max-width: 1600px;
+            margin: 0 auto 1rem auto;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .profile-selector-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.6rem;
+            flex: 1;
+            min-width: 260px;
+        }
+
+        .profile-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            background-color: rgba(59, 130, 246, 0.16);
+            color: #93c5fd;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            padding: 0.25rem 0.55rem;
+            border-radius: 5px;
+        }
+
+        .profile-select {
+            background-color: var(--bg-elevated);
+            color: var(--text-primary);
+            border: 1px solid var(--border-strong);
+            border-radius: 6px;
+            padding: 0.45rem 0.75rem;
+            font-size: 0.88rem;
+            font-weight: 600;
+            min-height: 38px;
+            max-width: 460px;
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .profile-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        /* Cabecera Principal */
+        header.app-header {
+            max-width: 1600px;
+            margin: 0 auto 1.5rem auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 1rem;
+        }
+
+        .header-title h1 {
+            font-size: clamp(1.3rem, 2.4vw, 1.8rem);
+            margin: 0 0 0.2rem 0;
+            letter-spacing: -0.02em;
+        }
+
+        .header-subtitle {
+            font-size: 0.88rem;
+            color: #93c5fd;
+            font-weight: 600;
+            margin: 0 0 0.4rem 0;
+        }
+
+        .header-title p.instruccion {
+            margin: 0;
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            max-width: 72ch;
+        }
+
+        .instruccion-movil { display: none; }
+
+        .header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        /* Controles y Botones */
+        .btn, .input-search {
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-strong);
+            padding: 0.5rem 0.85rem;
+            border-radius: 6px;
+            font-size: 0.84rem;
+            font-weight: 500;
+            min-height: 38px;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .btn {
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            user-select: none;
+        }
+
+        .btn:hover { background-color: var(--bg-hover); }
+        .btn:focus-visible, .input-search:focus-visible, select:focus-visible, textarea:focus-visible {
+            outline: 2px solid var(--accent-primary);
+            outline-offset: 2px;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .btn-primary:hover { background-color: #2563eb; }
+
+        .btn-ai {
+            background-color: rgba(139, 92, 246, 0.18);
+            border-color: rgba(139, 92, 246, 0.5);
+            color: #ddd6fe;
+            font-weight: 600;
+        }
+        .btn-ai:hover { background-color: rgba(139, 92, 246, 0.3); }
+
+        .btn-success {
+            background-color: var(--accent-pasado);
+            border-color: var(--accent-pasado);
+            color: #052e16;
+            font-weight: 700;
+        }
+        .btn-success:hover { filter: brightness(1.08); }
+
+        .btn-danger {
+            color: #fca5a5;
+            border-color: rgba(239, 68, 68, 0.35);
+        }
+        .btn-danger:hover { background-color: rgba(239, 68, 68, 0.15); }
+
+        /* Sección Constructor de Horarios */
+        .panel-horario {
+            max-width: 1600px;
+            margin: 0 auto 1.75rem auto;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 1.25rem;
+        }
+
+        .panel-horario-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .panel-horario-header h2 {
+            margin: 0;
+            font-size: 1.12rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .controles-archivo {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .file-label {
+            background-color: var(--accent-pasado);
+            color: #052e16;
+            font-weight: 700;
+            padding: 0.5rem 0.95rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.84rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            min-height: 38px;
+        }
+        .file-label:hover { filter: brightness(1.08); }
+
+        #input-excel, #input-json-file { display: none; }
+
+        .estado-archivo {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        /* Tarjetas de Selección de Sección */
+        .selectores-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .selector-card {
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-left: 3px solid var(--accent-cursando);
+            border-radius: 6px;
+            padding: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            min-width: 0;
+        }
+
+        .selector-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 0.5rem;
+        }
+
+        .selector-codigo {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--accent-cursando);
+        }
+
+        .selector-nombre {
+            font-size: 0.88rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .selector-select {
+            width: 100%;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            border: 1px solid var(--border-strong);
+            border-radius: 5px;
+            padding: 0.45rem 0.5rem;
+            font-size: 0.82rem;
+            min-height: 38px;
+        }
+
+        /* Alerta de Topes */
+        .alerta-tope {
+            background-color: rgba(239, 68, 68, 0.14);
+            border: 1px solid var(--accent-danger);
+            color: #fecaca;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        /* Grilla Semanal Lunes a Viernes */
+        .grilla-semanal {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(185px, 1fr));
+            gap: 0.75rem;
+            overflow-x: auto;
+            padding-bottom: 0.25rem;
+        }
+
+        .columna-dia {
+            background-color: var(--bg-canvas);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 0.75rem;
+            min-height: 170px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+
+        .dia-titulo {
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            padding-bottom: 0.45rem;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .bloque-clase {
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            border-left: 4px solid var(--accent-primary);
+            border-radius: 6px;
+            padding: 0.6rem;
+            font-size: 0.78rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+        }
+
+        .bloque-clase.conflicto {
+            border-color: var(--accent-danger);
+            border-left-width: 4px;
+            background-color: rgba(239, 68, 68, 0.14);
+        }
+
+        .b-top {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            color: #93c5fd;
+        }
+
+        .bloque-clase.conflicto .b-top { color: #fca5a5; }
+        .b-nombre { font-weight: 600; color: var(--text-primary); }
+        .b-hora { color: #fde68a; font-weight: 600; font-size: 0.75rem; }
+        .b-meta { color: var(--text-secondary); font-size: 0.72rem; }
+
+        /* Leyenda de Categorías */
+        .leyenda-bar {
+            max-width: 1600px;
+            margin: 0 auto 1rem auto;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .badge-cat {
+            font-size: 0.74rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--text-secondary);
+        }
+
+        .dot-cat {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        /* Contenedor Principal de la Malla */
+        .malla-wrapper {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .malla {
+            display: flex;
+            gap: 14px;
+            overflow-x: auto;
+            padding: 8px 4px 24px 4px;
+            align-items: flex-start;
+        }
+
+        .semestre-columna {
+            min-width: 232px;
+            max-width: 232px;
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 0.65rem;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .semestre-header {
+            width: 100%;
+            background-color: var(--bg-elevated);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            padding: 0.65rem 0.75rem;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.65rem;
+            text-align: left;
+            font-family: inherit;
+        }
+
+        .semestre-header:hover { background-color: var(--bg-hover); }
+
+        .semestre-titulo {
+            font-size: 0.92rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+        }
+
+        .icono-toggle {
+            font-size: 0.75rem;
+            transition: transform 0.2s ease;
+            display: inline-block;
+        }
+
+        .semestre-progreso {
+            font-size: 0.75rem;
+            background-color: var(--bg-canvas);
+            color: var(--text-secondary);
+            padding: 2px 7px;
+            border-radius: 4px;
+            border: 1px solid var(--border-subtle);
+            font-weight: 600;
+        }
+
+        .semestre-progreso.completado {
+            background-color: rgba(16, 185, 129, 0.2);
+            border-color: var(--accent-pasado);
+            color: #6ee7b7;
+        }
+
+        .semestre-columna.colapsado .icono-toggle { transform: rotate(-90deg); }
+        .semestre-columna.colapsado .ramos-contenedor { display: none; }
+        .semestre-columna.colapsado .semestre-header { margin-bottom: 0; }
+
+        .ramos-contenedor {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Tarjeta de Ramo */
+        .ramo {
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-left: 4px solid var(--cat-color, #60a5fa);
+            border-radius: 6px;
+            padding: 0.75rem;
+            cursor: pointer;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .ramo:hover {
+            background-color: var(--bg-hover);
+            border-color: var(--border-strong);
+        }
+
+        .ramo-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .ramo-codigo {
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+        }
+
+        .ramo-creditos {
+            font-size: 0.72rem;
+            font-weight: 700;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            padding: 1px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .ramo-nombre {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+
+        .ramo-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.4rem;
+            margin-top: 0.2rem;
+            flex-wrap: wrap;
+        }
+
+        .ramo-reqs {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            background-color: var(--bg-canvas);
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .btn-estado-card {
+            background-color: var(--bg-canvas);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-strong);
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 3px 7px;
+            cursor: pointer;
+            min-height: 26px;
+            margin-left: auto;
+        }
+        .btn-estado-card:hover {
+            color: var(--text-primary);
+            border-color: var(--accent-primary);
+        }
+
+        .aviso-req {
+            font-size: 0.7rem;
+            color: #fca5a5;
+            background-color: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            padding: 2px 6px;
+            border-radius: 4px;
+            display: none;
+        }
+
+        .ramo.pasado {
+            background-color: rgba(16, 185, 129, 0.08);
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+        .ramo.pasado .btn-estado-card {
+            background-color: var(--accent-pasado);
+            color: #052e16;
+            border-color: var(--accent-pasado);
+        }
+
+        .ramo.cursando {
+            background-color: rgba(245, 158, 11, 0.12);
+            border-color: var(--accent-cursando);
+            box-shadow: 0 0 0 1px var(--accent-cursando);
+        }
+        .ramo.cursando .btn-estado-card {
+            background-color: var(--accent-cursando);
+            color: #451a03;
+            border-color: var(--accent-cursando);
+        }
+
+        .malla.activa .ramo { opacity: 0.25; }
+        .malla.activa .ramo.seleccionado {
+            opacity: 1;
+            outline: 2px solid #ffffff;
+            z-index: 5;
+        }
+        .malla.activa .ramo.es-requisito {
+            opacity: 1;
+            outline: 2px solid var(--accent-cursando);
+        }
+        .malla.activa .ramo.abre {
+            opacity: 1;
+            outline: 2px solid var(--accent-pasado);
+        }
+
+        /* Barra Inferior de Métricas */
+        .barra-metricas {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background-color: rgba(18, 22, 32, 0.95);
+            backdrop-filter: blur(8px);
+            border-top: 1px solid var(--border-strong);
+            padding: 0.75rem 1.5rem;
+            z-index: 100;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .metricas-grupo {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.25rem;
+            align-items: center;
+        }
+
+        .metrica-item {
+            display: flex;
+            align-items: baseline;
+            gap: 0.4rem;
+            font-size: 0.85rem;
+        }
+
+        .metrica-label { color: var(--text-secondary); }
+        .metrica-valor {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+        .metrica-valor.destacado { color: var(--accent-cursando); }
+        .metrica-valor.verde { color: var(--accent-pasado); }
+
+        /* Modales */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(5, 7, 11, 0.82);
+            backdrop-filter: blur(4px);
+            z-index: 200;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .modal-backdrop.abierto { display: flex; }
+
+        .modal-box {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            width: 100%;
+            max-width: 820px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+
+        .modal-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            font-size: 1.1rem;
+        }
+
+        .modal-tabs {
+            display: flex;
+            gap: 0.5rem;
+            padding: 0.75rem 1.25rem 0 1.25rem;
+            border-bottom: 1px solid var(--border-subtle);
+            background-color: var(--bg-canvas);
+        }
+
+        .tab-btn {
+            background: transparent;
+            color: var(--text-secondary);
+            border: none;
+            border-bottom: 2px solid transparent;
+            padding: 0.6rem 0.9rem;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .tab-btn.activo {
+            color: var(--text-primary);
+            border-bottom-color: var(--accent-primary);
+        }
+
+        .modal-body {
+            padding: 1.25rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .tab-panel { display: none; flex-direction: column; gap: 1rem; }
+        .tab-panel.activo { display: flex; }
+
+        .step-box {
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 0.95rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+
+        .step-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .step-desc {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            margin: 0;
+        }
+
+        .code-textarea {
+            width: 100%;
+            min-height: 150px;
+            background-color: var(--bg-canvas);
+            color: #e5e7eb;
+            border: 1px solid var(--border-strong);
+            border-radius: 6px;
+            padding: 0.75rem;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            line-height: 1.4;
+            resize: vertical;
+        }
+
+        .feedback-msg {
+            font-size: 0.82rem;
+            padding: 0.65rem 0.85rem;
+            border-radius: 6px;
+            display: none;
+        }
+        .feedback-msg.error {
+            display: block;
+            background-color: rgba(239, 68, 68, 0.15);
+            border: 1px solid var(--accent-danger);
+            color: #fecaca;
+        }
+        .feedback-msg.ok {
+            display: block;
+            background-color: rgba(16, 185, 129, 0.15);
+            border: 1px solid var(--accent-pasado);
+            color: #a7f3d0;
+        }
+
+        .modal-footer-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 0.6rem;
+            margin-top: 0.25rem;
+        }
+
+        @media (max-width: 768px) {
+            body { padding: 1rem; padding-bottom: 130px; }
+            .instruccion-pc { display: none; }
+            .instruccion-movil { display: block; }
+            .malla {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .semestre-columna {
+                min-width: 100%;
+                max-width: 100%;
+            }
+            .grilla-semanal {
+                grid-template-columns: 1fr;
+            }
+            .columna-dia { min-height: auto; }
+            .btn-estado-card {
+                min-height: 36px;
+                padding: 6px 10px;
+                font-size: 0.76rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- GESTOR DE PERFILES MULTI-CARRERA -->
+    <nav class="profile-bar" aria-label="Selector de carrera y universidad">
+        <div class="profile-selector-group">
+            <span class="profile-badge">🎓 Perfil Activo</span>
+            <select id="selector-perfil" class="profile-select" aria-label="Seleccionar carrera guardada"></select>
+        </div>
+        <div class="profile-actions">
+            <button type="button" class="btn btn-ai" id="btn-abrir-modal-ia">✨ Importar con IA / JSON</button>
+            <button type="button" class="btn" id="btn-duplicar-perfil" title="Crear una copia de la carrera actual">📋 Duplicar perfil</button>
+            <button type="button" class="btn btn-danger" id="btn-eliminar-perfil" title="Eliminar carrera seleccionada">🗑️ Eliminar perfil</button>
+        </div>
+    </nav>
+
+    <header class="app-header">
+        <div class="header-title">
+            <h1 id="titulo-carrera">Malla Interactiva & Constructor de Horarios</h1>
+            <div id="subtitulo-universidad" class="header-subtitle">Universidad de Valparaíso · Plan 5125</div>
+            <p class="instruccion instruccion-pc">
+                <b>PC:</b> Clic izquierdo en un ramo para ver qué requisitos pide (ámbar) y qué ramos abre (verde). Clic derecho o botón del ramo para cambiar su estado (Normal ➔ Cursando ➔ Pasado).
+            </p>
+            <p class="instruccion instruccion-movil">
+                <b>Móvil:</b> Toca el nombre de un ramo para ver conexiones. Usa el botón de estado en cada tarjeta (o mantén presionado) para alternar entre Normal, Cursando y Pasado.
+            </p>
+        </div>
+        <div class="header-actions">
+            <input type="search" id="buscador-ramo" class="input-search" placeholder="Buscar código o ramo..." aria-label="Buscar código o asignatura">
+            <button type="button" class="btn" id="btn-colapsar-aprobados">Ocultar semestres completos</button>
+            <button type="button" class="btn btn-danger" id="btn-reiniciar">Reiniciar avance</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- CONSTRUCTOR DE HORARIO SEMANAL -->
+        <section class="panel-horario" aria-labelledby="titulo-horario">
+            <div class="panel-horario-header">
+                <h2 id="titulo-horario">📅 Constructor de Horario Semanal</h2>
+                <div class="controles-archivo">
+                    <label for="input-excel" class="file-label">
+                        📂 Cargar Oferta Académica (.csv / .xlsx)
+                    </label>
+                    <input type="file" id="input-excel" accept=".csv,.xlsx,.xls">
+                    <button type="button" class="btn" id="btn-borrar-csv" style="display:none;">Quitar archivo</button>
+                    <span id="estado-carga" class="estado-archivo tabular">Sin archivo cargado. Marca ramos como "⏳ Cursando" para armar tu horario.</span>
+                </div>
+            </div>
+
+            <div id="alerta-topes" class="alerta-tope" role="alert"></div>
+
+            <!-- Selectores dinámicos de sección para ramos en curso -->
+            <div id="selectores-secciones" class="selectores-grid"></div>
+
+            <!-- Grilla Lunes a Viernes -->
+            <div class="grilla-semanal">
+                <div class="columna-dia"><div class="dia-titulo"><span>Lunes</span><span id="count-Lunes" class="tabular"></span></div><div id="grid-Lunes"></div></div>
+                <div class="columna-dia"><div class="dia-titulo"><span>Martes</span><span id="count-Martes" class="tabular"></span></div><div id="grid-Martes"></div></div>
+                <div class="columna-dia"><div class="dia-titulo"><span>Miércoles</span><span id="count-Miercoles" class="tabular"></span></div><div id="grid-Miercoles"></div></div>
+                <div class="columna-dia"><div class="dia-titulo"><span>Jueves</span><span id="count-Jueves" class="tabular"></span></div><div id="grid-Jueves"></div></div>
+                <div class="columna-dia"><div class="dia-titulo"><span>Viernes</span><span id="count-Viernes" class="tabular"></span></div><div id="grid-Viernes"></div></div>
+            </div>
+        </section>
+
+        <!-- LEYENDA DE ÁREAS -->
+        <section class="leyenda-bar" id="leyenda-categorias" aria-label="Áreas curriculares"></section>
+
+        <!-- MALLA CURRICULAR -->
+        <section class="malla-wrapper" aria-label="Malla curricular por semestres">
+            <div id="malla-contenedor" class="malla"></div>
+        </section>
+    </main>
+
+    <!-- BARRA FLOTANTE DE MÉTRICAS -->
+    <footer class="barra-metricas">
+        <div class="metricas-grupo">
+            <div class="metrica-item">
+                <span class="metrica-label">⏳ Créditos Cursando:</span>
+                <span id="total-creditos" class="metrica-valor destacado tabular">0</span>
+            </div>
+            <div class="metrica-item">
+                <span class="metrica-label">✅ Créditos Aprobados:</span>
+                <span id="creditos-aprobados" class="metrica-valor verde tabular">0 / 0</span>
+            </div>
+            <div class="metrica-item">
+                <span class="metrica-label">📊 Avance Carrera:</span>
+                <span id="porcentaje-avance" class="metrica-valor tabular">0% (0/0 ramos)</span>
+            </div>
+        </div>
+        <div style="font-size: 0.78rem; color: var(--text-secondary);">
+            Guardado local multi-perfil automático
+        </div>
+    </footer>
+
+    <!-- MODAL IMPORTAR / EXPORTAR MALLA CON IA -->
+    <div class="modal-backdrop" id="modal-ia" role="dialog" aria-modal="true" aria-labelledby="modal-ia-titulo">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-ia-titulo">✨ Gestor de Mallas (IA & JSON)</h3>
+                <button type="button" class="btn" id="btn-cerrar-modal-ia" aria-label="Cerrar ventana">✕ Cerrar</button>
+            </div>
+
+            <div class="modal-tabs">
+                <button type="button" class="tab-btn activo" data-tab="tab-importar">1. Crear / Importar Malla</button>
+                <button type="button" class="tab-btn" data-tab="tab-exportar">2. Exportar / Compartir Perfil Actual</button>
+            </div>
+
+            <div class="modal-body">
+                <!-- PANEL IMPORTAR -->
+                <div class="tab-panel activo" id="tab-importar">
+                    <div class="step-box">
+                        <div class="step-title">
+                            <span>Paso A: Convierte el PDF o imagen de tu malla usando IA</span>
+                            <button type="button" class="btn btn-primary" id="btn-copiar-prompt">📋 Copiar Prompt para IA</button>
+                        </div>
+                        <p class="step-desc">
+                            Copia este prompt, pégalo en ChatGPT, Gemini o Claude junto con la foto o PDF de tu malla curricular y copia el código JSON que te devuelva.
+                        </p>
+                        <textarea id="texto-prompt-ia" class="code-textarea" readonly style="min-height: 110px;"></textarea>
+                    </div>
+
+                    <div class="step-box">
+                        <div class="step-title">
+                            <span>Paso B: Pega el JSON generado o sube un archivo .json</span>
+                            <label for="input-json-file" class="btn" style="cursor:pointer;">📁 Subir archivo .json</label>
+                            <input type="file" id="input-json-file" accept=".json,application/json">
+                        </div>
+                        <textarea id="input-json-paste" class="code-textarea" placeholder='Pega aquí el JSON de tu carrera (empieza con { "schemaVersion": "1.0", ... })'></textarea>
+                        <div id="feedback-import" class="feedback-msg"></div>
+                        <div class="modal-footer-actions">
+                            <button type="button" class="btn" id="btn-reemplazar-actual">Sobrescribir perfil actual</button>
+                            <button type="button" class="btn btn-success" id="btn-importar-nuevo">➕ Crear como nueva carrera</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL EXPORTAR -->
+                <div class="tab-panel" id="tab-exportar">
+                    <div class="step-box">
+                        <div class="step-title">
+                            <span>Exportar definición de la carrera actual</span>
+                            <div style="display:flex; gap:0.5rem;">
+                                <button type="button" class="btn" id="btn-copiar-json-export">📋 Copiar JSON</button>
+                                <button type="button" class="btn btn-primary" id="btn-descargar-json">⬇️ Descargar .json</button>
+                            </div>
+                        </div>
+                        <p class="step-desc">
+                            Este archivo contiene únicamente la estructura oficial de la carrera (semestres, ramos, créditos, áreas y prerrequisitos), sin tus notas ni ramos personales, ideal para compartir con tus compañeros.
+                        </p>
+                        <textarea id="output-json-export" class="code-textarea" readonly style="min-height: 240px;"></textarea>
+                        <div id="feedback-export" class="feedback-msg"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. DEFINICIÓN POR DEFECTO (ESQUEMA UNIVERSAL v1.0 - UV PLAN 5125)
+        // =========================================================================
+        const DEFAULT_CAREER_SCHEMA = {
+            schemaVersion: "1.0",
+            meta: {
+                id: "uv-ici-5125",
+                universidad: "Universidad de Valparaíso",
+                carrera: "Ingeniería Civil Informática",
+                plan: "Plan 5125",
+                unidadCreditos: "SCT",
+                columnaFinalEspecial: { semestre: 12, titulo: "Prácticas" }
+            },
+            categorias: {
+                "Ciencias Básicas": "#4ade80",
+                "Ciencias Sociales y Humanidades": "#2dd4bf",
+                "Ciencias de la Computación": "#a78bfa",
+                "Ciencia de Datos": "#fb923c",
+                "TIC y Ciberseguridad": "#f87171",
+                "Ingeniería de Software": "#60a5fa",
+                "Negocios y Proyectos": "#fcd34d",
+                "Integración de Líneas Curriculares": "#38bdf8",
+                "Seminario de Título": "#facc15",
+                "Electivos Profesionales": "#a3e635"
+            },
+            ramos: [
+                // Semestre 1 (29 C)
+                { semestre: 1, codigo: "MAT 111", nombre: "Fundamentos de Matemáticas", categoria: "Ciencias Básicas", requisitos: [], creditos: 6 },
+                { semestre: 1, codigo: "CFG 111", nombre: "Desarrollo Personal", categoria: "Ciencias Sociales y Humanidades", requisitos: [], creditos: 5 },
+                { semestre: 1, codigo: "ING 111", nombre: "Desafíos de Ingeniería", categoria: "Integración de Líneas Curriculares", requisitos: [], creditos: 6 },
+                { semestre: 1, codigo: "PRO 111", nombre: "Fundamentos de Programación", categoria: "Ciencias de la Computación", requisitos: [], creditos: 6 },
+                { semestre: 1, codigo: "QUI 121", nombre: "Química para Ingeniería", categoria: "Ciencias Básicas", requisitos: [], creditos: 6 },
+
+                // Semestre 2 (31 C)
+                { semestre: 2, codigo: "MAT 121", nombre: "Cálculo Diferencial", categoria: "Ciencias Básicas", requisitos: ["MAT 111"], creditos: 6 },
+                { semestre: 2, codigo: "MAT 122", nombre: "Álgebra", categoria: "Ciencias Básicas", requisitos: ["MAT 111"], creditos: 8 },
+                { semestre: 2, codigo: "ING 121", nombre: "Ingeniería, Innovación y Emprendimiento", categoria: "Negocios y Proyectos", requisitos: ["ING 111"], creditos: 5 },
+                { semestre: 2, codigo: "PRO 121", nombre: "Programación", categoria: "Ciencias de la Computación", requisitos: ["PRO 111"], creditos: 6 },
+                { semestre: 2, codigo: "FIS 111", nombre: "Fundamentos de Física", categoria: "Ciencias Básicas", requisitos: [], creditos: 6 },
+
+                // Semestre 3 (30 C)
+                { semestre: 3, codigo: "MAT 211", nombre: "Cálculo Integral y Series", categoria: "Ciencias Básicas", requisitos: ["MAT 121"], creditos: 6 },
+                { semestre: 3, codigo: "MAT 212", nombre: "Álgebra Lineal", categoria: "Ciencias Básicas", requisitos: ["MAT 122"], creditos: 6 },
+                { semestre: 3, codigo: "FIS 211", nombre: "Física Mecánica", categoria: "Ciencias Básicas", requisitos: ["MAT 121", "FIS 111"], creditos: 6 },
+                { semestre: 3, codigo: "CIN 211", nombre: "Programación Avanzada", categoria: "Ciencias de la Computación", requisitos: ["PRO 121"], creditos: 6 },
+                { semestre: 3, codigo: "CIN 212", nombre: "Hardware Digital", categoria: "TIC y Ciberseguridad", requisitos: ["PRO 111"], creditos: 4 },
+                { semestre: 3, codigo: "CIN 213", nombre: "Inglés Básico", categoria: "Ciencias Sociales y Humanidades", requisitos: ["CFG 111"], creditos: 2 },
+
+                // Semestre 4 (30 C)
+                { semestre: 4, codigo: "MAT 221", nombre: "Cálculo en Varias Variables", categoria: "Ciencias Básicas", requisitos: ["MAT 211"], creditos: 6 },
+                { semestre: 4, codigo: "MAT 222", nombre: "Ecuaciones Diferenciales Ordinarias", categoria: "Ciencias Básicas", requisitos: ["MAT 211", "MAT 212"], creditos: 6 },
+                { semestre: 4, codigo: "FIS 221", nombre: "Física Calor y Onda", categoria: "Ciencias Básicas", requisitos: ["FIS 211", "MAT 211"], creditos: 6 },
+                { semestre: 4, codigo: "CIN 221", nombre: "Redes de Computadores", categoria: "TIC y Ciberseguridad", requisitos: ["PRO 121", "CIN 212"], creditos: 4 },
+                { semestre: 4, codigo: "CIN 222", nombre: "Matemáticas Discretas", categoria: "Ciencias de la Computación", requisitos: ["MAT 111", "PRO 111"], creditos: 4 },
+                { semestre: 4, codigo: "CIN 223", nombre: "Inglés Elemental", categoria: "Ciencias Sociales y Humanidades", requisitos: ["CIN 213"], creditos: 4 },
+
+                // Semestre 5 (32 C)
+                { semestre: 5, codigo: "FIS 311", nombre: "Física Electromagnetismo", categoria: "Ciencias Básicas", requisitos: ["FIS 211", "MAT 211"], creditos: 6 },
+                { semestre: 5, codigo: "CIN 311", nombre: "Estructuras de Datos", categoria: "Ciencias de la Computación", requisitos: ["CIN 211", "CIN 212"], creditos: 4 },
+                { semestre: 5, codigo: "CIN 312", nombre: "Arquitectura de Computadores", categoria: "TIC y Ciberseguridad", requisitos: ["CIN 212"], creditos: 5 },
+                { semestre: 5, codigo: "CIN 313", nombre: "Modelos de Base de Datos", categoria: "Ciencia de Datos", requisitos: ["CIN 211"], creditos: 6 },
+                { semestre: 5, codigo: "CIN 314", nombre: "Fundamentos de Ingeniería de SW", categoria: "Ingeniería de Software", requisitos: ["CIN 211"], creditos: 4 },
+                { semestre: 5, codigo: "CIN 315", nombre: "Laboratorio de Redes de Computadores", categoria: "TIC y Ciberseguridad", requisitos: ["CIN 211"], creditos: 4 },
+                { semestre: 5, codigo: "CIN 316", nombre: "Inglés Intermedio", categoria: "Ciencias Sociales y Humanidades", requisitos: ["CIN 223"], creditos: 3 },
+
+                // Semestre 6 (28 C)
+                { semestre: 6, codigo: "CIN 321", nombre: "Análisis y Diseño de Algoritmos", categoria: "Ciencias de la Computación", requisitos: ["MAT 121", "CIN 311"], creditos: 4 },
+                { semestre: 6, codigo: "CIN 322", nombre: "Sistemas Operativos", categoria: "TIC y Ciberseguridad", requisitos: ["PRO 121", "CIN 312"], creditos: 5 },
+                { semestre: 6, codigo: "CIN 323", nombre: "Aplicaciones Web", categoria: "Integración de Líneas Curriculares", requisitos: ["CIN 211", "CIN 313"], creditos: 5 },
+                { semestre: 6, codigo: "CIN 324", nombre: "Ingeniería de Requisitos", categoria: "Ingeniería de Software", requisitos: ["CIN 314"], creditos: 4 },
+                { semestre: 6, codigo: "CIN 325", nombre: "Experiencia del Usuario", categoria: "Ingeniería de Software", requisitos: ["CIN 313"], creditos: 4 },
+                { semestre: 6, codigo: "CIN 326", nombre: "Inglés Avanzado", categoria: "Ciencias Sociales y Humanidades", requisitos: ["CIN 316"], creditos: 4 },
+                { semestre: 6, codigo: "CIN 327", nombre: "TIPE I", categoria: "Ciencias Sociales y Humanidades", requisitos: ["4to Sem Apro"], creditos: 2 },
+
+                // Semestre 7 (30 C)
+                { semestre: 7, codigo: "CIN 411", nombre: "Estadística Computacional", categoria: "Ciencias de la Computación", requisitos: ["MAT 221", "CIN 321"], creditos: 5 },
+                { semestre: 7, codigo: "CIN 412", nombre: "Lenguajes y Autómatas", categoria: "Ciencias de la Computación", requisitos: ["CIN 311"], creditos: 5 },
+                { semestre: 7, codigo: "CIN 413", nombre: "Arquitectura de Software", categoria: "Ingeniería de Software", requisitos: ["CIN 324"], creditos: 4 },
+                { semestre: 7, codigo: "CIN 414", nombre: "Sistemas de Información", categoria: "Ingeniería de Software", requisitos: ["CIN 314"], creditos: 4 },
+                { semestre: 7, codigo: "CIN 415", nombre: "Administración de Base de Datos", categoria: "Ciencia de Datos", requisitos: ["CIN 323"], creditos: 4 },
+                { semestre: 7, codigo: "CIN 416", nombre: "Ética", categoria: "Ciencias Sociales y Humanidades", requisitos: ["4to Sem Apro"], creditos: 4 },
+                { semestre: 7, codigo: "CIN 417", nombre: "TIPE II", categoria: "Ciencias Sociales y Humanidades", requisitos: ["CIN 327"], creditos: 4 },
+
+                // Semestre 8 (30 C)
+                { semestre: 8, codigo: "CIN 421", nombre: "Pruebas de Sistemas", categoria: "Integración de Líneas Curriculares", requisitos: ["CIN 314", "CIN 322", "CIN 323"], creditos: 4 },
+                { semestre: 8, codigo: "CIN 422", nombre: "Redes Avanzadas de Computadores", categoria: "TIC y Ciberseguridad", requisitos: ["CIN 315", "CIN 322"], creditos: 4 },
+                { semestre: 8, codigo: "CIN 423", nombre: "Lenguajes de Programación", categoria: "Ciencias de la Computación", requisitos: ["CIN 412"], creditos: 5 },
+                { semestre: 8, codigo: "CIN 424", nombre: "Ciencia de Datos", categoria: "Ciencia de Datos", requisitos: ["CIN 415"], creditos: 4 },
+                { semestre: 8, codigo: "CIN 425", nombre: "Taller de Integración Tecnológica", categoria: "Integración de Líneas Curriculares", requisitos: ["6to Sem Apro"], creditos: 6 },
+                { semestre: 8, codigo: "CIN 426", nombre: "Administración General", categoria: "Negocios y Proyectos", requisitos: ["6to Sem Apro"], creditos: 3 },
+                { semestre: 8, codigo: "CIN 427", nombre: "Contabilidad y Finanzas", categoria: "Negocios y Proyectos", requisitos: ["MAT 111", "CIN 416"], creditos: 4 },
+
+                // Semestre 9 (30 C)
+                { semestre: 9, codigo: "CIN 511", nombre: "Gestión de Proyectos Informáticos", categoria: "Ingeniería de Software", requisitos: ["CIN 413"], creditos: 5 },
+                { semestre: 9, codigo: "CIN 512", nombre: "Fundamentos de Inteligencia Artificial", categoria: "Ciencias de la Computación", requisitos: ["CIN 321", "CIN 411"], creditos: 5 },
+                { semestre: 9, codigo: "CIN 513", nombre: "Simulación", categoria: "TIC y Ciberseguridad", requisitos: ["CIN 211", "CIN 411"], creditos: 5 },
+                { semestre: 9, codigo: "CIN 514", nombre: "Ciberseguridad", categoria: "TIC y Ciberseguridad", requisitos: ["CIN 314", "CIN 322", "CIN 323"], creditos: 5 },
+                { semestre: 9, codigo: "CIN 515", nombre: "Economía", categoria: "Negocios y Proyectos", requisitos: ["CIN 426"], creditos: 5 },
+                { semestre: 9, codigo: "CIN 516", nombre: "Electivo Profesional I", categoria: "Electivos Profesionales", requisitos: ["6to Sem Apro"], creditos: 5 },
+
+                // Semestre 10 (30 C)
+                { semestre: 10, codigo: "CIN 521", nombre: "Evaluación de Proyectos", categoria: "Negocios y Proyectos", requisitos: ["CIN 426", "CIN 427"], creditos: 5 },
+                { semestre: 10, codigo: "CIN 522", nombre: "Inteligencia de Negocios", categoria: "Ciencia de Datos", requisitos: ["CIN 424"], creditos: 5 },
+                { semestre: 10, codigo: "CIN 523", nombre: "Proyecto de Título", categoria: "Seminario de Título", requisitos: ["8vo Sem Apro"], creditos: 10 },
+                { semestre: 10, codigo: "CIN 524", nombre: "Electivo Profesional II", categoria: "Electivos Profesionales", requisitos: ["7mo Sem Apro"], creditos: 5 },
+                { semestre: 10, codigo: "CIN 525", nombre: "Electivo Profesional III", categoria: "Electivos Profesionales", requisitos: ["7mo Sem Apro"], creditos: 5 },
+
+                // Semestre 11 (30 C)
+                { semestre: 11, codigo: "CIN 611", nombre: "Seminario de Título", categoria: "Seminario de Título", requisitos: ["CIN 523"], creditos: 25 },
+                { semestre: 11, codigo: "CIN 612", nombre: "Electivo Profesional IV", categoria: "Electivos Profesionales", requisitos: ["8vo Sem Apro"], creditos: 5 },
+
+                // Columna 12: Prácticas Profesionales (22 C)
+                { semestre: 12, codigo: "CIN 227", nombre: "Práctica Profesional I", categoria: "Integración de Líneas Curriculares", requisitos: ["4to Sem Apro"], creditos: 10 },
+                { semestre: 12, codigo: "CIN 428", nombre: "Práctica Profesional II", categoria: "Integración de Líneas Curriculares", requisitos: ["8vo Sem Apro", "CIN 227"], creditos: 12 }
+            ]
+        };
+
+        const PROMPT_GENERATOR_TEMPLATE = `Actúa como un extractor de datos académicos de alta precisión. Analiza la imagen o PDF adjunto de mi malla curricular y conviértela EXCLUSIVAMENTE a un objeto JSON válido (sin texto adicional ni bloques markdown innecesarios) que cumpla exactamente con esta estructura:
+
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "sigla-univ-carrera-plan",
+    "universidad": "Nombre de la Universidad",
+    "carrera": "Nombre de la Carrera",
+    "plan": "Año o Código de Plan",
+    "unidadCreditos": "SCT"
+  },
+  "categorias": {
+    "Nombre Área 1": "#4ade80",
+    "Nombre Área 2": "#60a5fa"
+  },
+  "ramos": [
+    {
+      "semestre": 1,
+      "codigo": "SIGLA 101",
+      "nombre": "Nombre Oficial de la Asignatura",
+      "categoria": "Nombre Área 1",
+      "creditos": 6,
+      "requisitos": []
+    }
+  ]
+}
+
+Reglas estrictas:
+1. "semestre" debe ser un número entero positivo (1, 2, 3...). Si existen prácticas o titulación en una columna final, asígnales el número de semestre correlativo siguiente.
+2. "codigo" debe conservar la sigla y número exactos de la malla. Si una asignatura no tiene código visible, asigna uno único correlativo (ej. "SEM1-01").
+3. "creditos" debe ser numérico (si la malla no indica créditos, pon 0).
+4. "requisitos" debe ser un arreglo de strings con los códigos exactos de los ramos prerrequisito (ej. ["MAT 111", "PRO 111"]). Si pide un semestre completo aprobado, usa el formato "4to Sem Apro". Si no tiene requisitos, usa [].
+5. Asigna colores hexadecimales contrastantes y distintos en "categorias" para cada línea curricular o área temática.`;
+
+        // =========================================================================
+        // 2. UTILIDADES Y GESTOR DE ESTADO MULTI-PERFIL EN LOCALSTORAGE
+        // =========================================================================
+        const STORAGE_KEY_V2 = 'mallaApp_v2_state';
+        const PALETA_FALLBACK = ['#60a5fa', '#4ade80', '#a78bfa', '#fb923c', '#f87171', '#2dd4bf', '#fcd34d', '#38bdf8', '#f472b6', '#a3e635'];
+
+        const limpiarCodigo = (str) => String(str || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        const normalizarTexto = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const slugify = (str) => normalizarTexto(str).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'carrera';
+
+        function crearProgresoVacio() {
+            return {
+                aprobados: [],
+                cursando: [],
+                semestresColapsados: [],
+                seccionesElegidas: {},
+                ofertaHoraria: {},
+                nombreArchivoOferta: ''
+            };
+        }
+
+        function clonarObjeto(obj) {
+            return JSON.parse(JSON.stringify(obj));
+        }
+
+        function cargarEstadoGlobal() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_V2);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.perfiles && Object.keys(parsed.perfiles).length > 0) {
+                        if (!parsed.perfiles[parsed.perfilActivoId]) {
+                            parsed.perfilActivoId = Object.keys(parsed.perfiles)[0];
+                        }
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                console.warn('Error leyendo estado v2, iniciando migración o defecto:', e);
+            }
+
+            // Migración transparente desde v1 si existían datos previos
+            const progresoMigrado = crearProgresoVacio();
+            try {
+                const oldAprob = localStorage.getItem('ramosAprobados');
+                const oldCurs = localStorage.getItem('ramosCursando');
+                const oldColap = localStorage.getItem('semestresColapsados');
+                const oldSecc = localStorage.getItem('seccionesElegidas');
+                const oldOferta = localStorage.getItem('ofertaHorariaUV');
+                const oldFile = localStorage.getItem('nombreArchivoUV');
+
+                if (oldAprob) progresoMigrado.aprobados = JSON.parse(oldAprob);
+                if (oldCurs) progresoMigrado.cursando = JSON.parse(oldCurs);
+                if (oldColap) progresoMigrado.semestresColapsados = JSON.parse(oldColap);
+                if (oldSecc) progresoMigrado.seccionesElegidas = JSON.parse(oldSecc);
+                if (oldOferta) progresoMigrado.ofertaHoraria = JSON.parse(oldOferta);
+                if (oldFile) progresoMigrado.nombreArchivoOferta = oldFile;
+            } catch (e) { /* Ignorar errores de claves antiguas */ }
+
+            const defaultId = DEFAULT_CAREER_SCHEMA.meta.id;
+            const estadoInicial = {
+                perfilActivoId: defaultId,
+                perfiles: {
+                    [defaultId]: {
+                        definicion: clonarObjeto(DEFAULT_CAREER_SCHEMA),
+                        progreso: progresoMigrado
+                    }
+                }
+            };
+            guardarEstadoGlobal(estadoInicial);
+            return estadoInicial;
+        }
+
+        function guardarEstadoGlobal(estado = appState) {
+            try {
+                localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(estado));
+            } catch (e) {
+                console.warn('No se pudo guardar en localStorage:', e);
+            }
+        }
+
+        let appState = cargarEstadoGlobal();
+
+        // Accesores dinámicos al perfil activo
+        function getPerfilActivo() {
+            return appState.perfiles[appState.perfilActivoId];
+        }
+        function getDefinicionActiva() {
+            return getPerfilActivo().definicion;
+        }
+        function getProgresoActivo() {
+            return getPerfilActivo().progreso;
+        }
+
+        // =========================================================================
+        // 3. VALIDADOR DE ESQUEMA JSON UNIVERSAL DE CARRERA
+        // =========================================================================
+        function validarYNormalizarEsquemaCarrera(rawInput) {
+            let data = rawInput;
+            if (typeof rawInput === 'string') {
+                // Limpiar posibles cercas markdown ```json ... ```
+                const limpio = rawInput.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+                try {
+                    data = JSON.parse(limpio);
+                } catch (err) {
+                    return { valido: false, error: `Error de sintaxis JSON: ${err.message}` };
+                }
+            }
+
+            if (!data || typeof data !== 'object') {
+                return { valido: false, error: 'El JSON debe ser un objeto raíz { ... }.' };
+            }
+
+            if (!data.meta || typeof data.meta !== 'object') {
+                return { valido: false, error: 'Falta el bloque obligatorio "meta" (universidad, carrera, plan).' };
+            }
+
+            const carrera = String(data.meta.carrera || '').trim();
+            const universidad = String(data.meta.universidad || 'Institución').trim();
+            const plan = String(data.meta.plan || '').trim();
+            if (!carrera) {
+                return { valido: false, error: 'El campo "meta.carrera" no puede estar vacío.' };
+            }
+
+            if (!Array.isArray(data.ramos) || data.ramos.length === 0) {
+                return { valido: false, error: 'El arreglo "ramos" debe contener al menos 1 asignatura.' };
+            }
+
+            const codigosVistos = new Set();
+            const categoriasUsadas = new Set();
+            const ramosNormalizados = [];
+
+            for (let i = 0; i < data.ramos.length; i++) {
+                const r = data.ramos[i];
+                if (!r || typeof r !== 'object') {
+                    return { valido: false, error: `El elemento en ramos[${i}] no es un objeto válido.` };
+                }
+                const sem = parseInt(r.semestre, 10);
+                if (isNaN(sem) || sem < 1 || sem > 20) {
+                    return { valido: false, error: `Ramo #${i + 1} (${r.nombre || 'sin nombre'}): "semestre" debe ser un número entre 1 y 20.` };
+                }
+                const codigo = String(r.codigo || '').trim();
+                const nombre = String(r.nombre || '').trim();
+                if (!codigo || !nombre) {
+                    return { valido: false, error: `Ramo #${i + 1} (Semestre ${sem}): faltan "codigo" o "nombre".` };
+                }
+                const codLimpio = limpiarCodigo(codigo);
+                if (codigosVistos.has(codLimpio)) {
+                    return { valido: false, error: `Código duplicado detectado: "${codigo}". Cada asignatura debe tener un código único.` };
+                }
+                codigosVistos.add(codLimpio);
+
+                const categoria = String(r.categoria || 'General').trim();
+                categoriasUsadas.add(categoria);
+
+                const creditos = Number(r.creditos);
+                const requisitos = Array.isArray(r.requisitos)
+                    ? r.requisitos.map(req => String(req).trim()).filter(Boolean)
+                    : [];
+
+                ramosNormalizados.push({
+                    semestre: sem,
+                    codigo,
+                    nombre,
+                    categoria,
+                    creditos: isNaN(creditos) || creditos < 0 ? 0 : creditos,
+                    requisitos
+                });
+            }
+
+            // Construir mapa de categorías garantizando color hexadecimal para todas las usadas
+            const categoriasNormalizadas = {};
+            const catsOrigen = (data.categorias && typeof data.categorias === 'object') ? data.categorias : {};
+            let idxColor = 0;
+
+            categoriasUsadas.forEach(cat => {
+                const colorProvisto = catsOrigen[cat];
+                if (typeof colorProvisto === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(colorProvisto.trim())) {
+                    categoriasNormalizadas[cat] = colorProvisto.trim();
+                } else {
+                    categoriasNormalizadas[cat] = PALETA_FALLBACK[idxColor % PALETA_FALLBACK.length];
+                    idxColor++;
+                }
+            });
+
+            const idBase = data.meta.id ? slugify(data.meta.id) : slugify(`${universidad}-${carrera}-${plan}`);
+
+            const esquemaLimpio = {
+                schemaVersion: '1.0',
+                meta: {
+                    id: idBase,
+                    universidad,
+                    carrera,
+                    plan,
+                    unidadCreditos: String(data.meta.unidadCreditos || 'Créditos').trim(),
+                    columnaFinalEspecial: data.meta.columnaFinalEspecial || null
+                },
+                categorias: categoriasNormalizadas,
+                ramos: ramosNormalizados
+            };
+
+            return { valido: true, esquema: esquemaLimpio };
+        }
+
+        // =========================================================================
+        // 4. RENDERIZADO DE PERFILES, CABECERA, LEYENDA Y MALLA
+        // =========================================================================
+        const contenedorMalla = document.getElementById('malla-contenedor');
+        let ramosDOM = {};
+
+        function renderizarSelectorPerfiles() {
+            const select = document.getElementById('selector-perfil');
+            const ids = Object.keys(appState.perfiles);
+
+            select.innerHTML = ids.map(id => {
+                const meta = appState.perfiles[id].definicion.meta;
+                const etiqueta = `${meta.carrera}${meta.plan ? ' (' + meta.plan + ')' : ''} — ${meta.universidad}`;
+                return `<option value="${id}" ${id === appState.perfilActivoId ? 'selected' : ''}>${etiqueta}</option>`;
+            }).join('');
+
+            document.getElementById('btn-eliminar-perfil').disabled = ids.length <= 1;
+            document.getElementById('btn-eliminar-perfil').style.opacity = ids.length <= 1 ? '0.45' : '1';
+        }
+
+        function renderizarCabeceraCarrera() {
+            const meta = getDefinicionActiva().meta;
+            document.getElementById('titulo-carrera').textContent = meta.carrera;
+            document.getElementById('subtitulo-universidad').textContent =
+                `${meta.universidad}${meta.plan ? ' · ' + meta.plan : ''}`;
+            document.title = `${meta.carrera} — Malla & Horarios`;
+        }
+
+        function renderizarLeyenda() {
+            const cont = document.getElementById('leyenda-categorias');
+            const categorias = getDefinicionActiva().categorias || {};
+            cont.innerHTML = Object.entries(categorias).map(([cat, color]) => `
+                <span class="badge-cat">
+                    <span class="dot-cat" style="background-color:${color}"></span>
+                    ${cat}
+                </span>
+            `).join('');
+        }
+
+        function construirMalla() {
+            contenedorMalla.innerHTML = '';
+            ramosDOM = {};
+
+            const def = getDefinicionActiva();
+            const prog = getProgresoActivo();
+            const ramosData = def.ramos;
+            const coloresPorCategoria = def.categorias;
+
+            if (!ramosData || ramosData.length === 0) return;
+
+            const maxSemestre = Math.max(...ramosData.map(r => r.semestre));
+            const especial = def.meta.columnaFinalEspecial;
+
+            for (let i = 1; i <= maxSemestre; i++) {
+                const col = document.createElement('div');
+                col.className = 'semestre-columna' + (prog.semestresColapsados.includes(i) ? ' colapsado' : '');
+                col.id = `semestre-${i}`;
+
+                const titulo = (especial && especial.semestre === i && especial.titulo)
+                    ? especial.titulo
+                    : `Semestre ${i}`;
+
+                col.innerHTML = `
+                    <button type="button" class="semestre-header" data-sem="${i}" aria-expanded="${!prog.semestresColapsados.includes(i)}">
+                        <span class="semestre-titulo">
+                            <span class="icono-toggle">▼</span> ${titulo}
+                        </span>
+                        <span class="semestre-progreso tabular" id="progreso-${i}">0/0</span>
+                    </button>
+                    <div class="ramos-contenedor" id="ramos-semestre-${i}"></div>
+                `;
+                contenedorMalla.appendChild(col);
+            }
+
+            ramosData.forEach(ramo => {
+                const cod = limpiarCodigo(ramo.codigo);
+                const card = document.createElement('article');
+                card.className = 'ramo';
+                card.id = `ramo-${cod}`;
+                card.dataset.codigo = cod;
+                card.style.setProperty('--cat-color', coloresPorCategoria[ramo.categoria] || '#60a5fa');
+
+                const reqTexto = ramo.requisitos.length > 0 ? `Req: ${ramo.requisitos.join(', ')}` : 'Sin requisitos';
+
+                card.innerHTML = `
+                    <div class="ramo-header">
+                        <span class="ramo-codigo tabular">${ramo.codigo}</span>
+                        <span class="ramo-creditos tabular">${ramo.creditos} C</span>
+                    </div>
+                    <div class="ramo-nombre">${ramo.nombre}</div>
+                    <div class="aviso-req" id="aviso-${cod}">⚠️ Falta requisito por aprobar</div>
+                    <div class="ramo-footer">
+                        <span class="ramo-reqs">${reqTexto}</span>
+                        <button type="button" class="btn-estado-card" data-action="toggle-estado" data-codigo="${cod}" aria-label="Cambiar estado de ${ramo.nombre}">
+                            Normal
+                        </button>
+                    </div>
+                `;
+
+                // Long-Press en pantallas táctiles
+                let touchTimer = null;
+                card.addEventListener('touchstart', () => {
+                    touchTimer = setTimeout(() => {
+                        ciclarEstadoRamo(cod);
+                        if (navigator.vibrate) navigator.vibrate(45);
+                    }, 550);
+                }, { passive: true });
+                card.addEventListener('touchend', () => clearTimeout(touchTimer));
+                card.addEventListener('touchmove', () => clearTimeout(touchTimer));
+
+                const targetCont = document.getElementById(`ramos-semestre-${ramo.semestre}`);
+                if (targetCont) {
+                    targetCont.appendChild(card);
+                    ramosDOM[cod] = card;
+                }
+            });
+
+            sincronizarUI();
+        }
+
+        function renderizarAplicacionCompleta() {
+            renderizarSelectorPerfiles();
+            renderizarCabeceraCarrera();
+            renderizarLeyenda();
+            document.getElementById('buscador-ramo').value = '';
+            construirMalla();
+        }
+
+        // =========================================================================
+        // 5. ESTADOS, REQUISITOS, MÉTRICAS Y CONEXIONES
+        // =========================================================================
+        function semestreCompletoHasta(n) {
+            const ramosData = getDefinicionActiva().ramos;
+            const aprobados = getProgresoActivo().aprobados;
+            return ramosData
+                .filter(r => r.semestre <= n)
+                .every(r => aprobados.includes(limpiarCodigo(r.codigo)));
+        }
+
+        function cumpleRequisitos(ramo) {
+            if (!ramo.requisitos || ramo.requisitos.length === 0) return true;
+            const aprobados = getProgresoActivo().aprobados;
+            return ramo.requisitos.every(req => {
+                const matchSem = req.match(/(\d+)/);
+                if (req.toLowerCase().includes('sem') && matchSem) {
+                    return semestreCompletoHasta(parseInt(matchSem[1], 10));
+                }
+                return aprobados.includes(limpiarCodigo(req));
+            });
+        }
+
+        function ciclarEstadoRamo(cod) {
+            const prog = getProgresoActivo();
+            if (prog.cursando.includes(cod)) {
+                prog.cursando = prog.cursando.filter(c => c !== cod);
+                if (!prog.aprobados.includes(cod)) prog.aprobados.push(cod);
+            } else if (prog.aprobados.includes(cod)) {
+                prog.aprobados = prog.aprobados.filter(c => c !== cod);
+            } else {
+                prog.cursando.push(cod);
+            }
+
+            guardarEstadoGlobal();
+            sincronizarUI();
+        }
+
+        function sincronizarUI() {
+            const ramosData = getDefinicionActiva().ramos;
+            const prog = getProgresoActivo();
+
+            let credCursando = 0;
+            let credAprobados = 0;
+            const totalCreditosCarrera = ramosData.reduce((acc, r) => acc + r.creditos, 0);
+
+            ramosData.forEach(ramo => {
+                const cod = limpiarCodigo(ramo.codigo);
+                const card = ramosDOM[cod];
+                if (!card) return;
+
+                const btn = card.querySelector('.btn-estado-card');
+                const aviso = document.getElementById(`aviso-${cod}`);
+                card.classList.remove('pasado', 'cursando');
+
+                if (prog.aprobados.includes(cod)) {
+                    card.classList.add('pasado');
+                    btn.textContent = '✅ Pasado';
+                    aviso.style.display = 'none';
+                    credAprobados += ramo.creditos;
+                } else if (prog.cursando.includes(cod)) {
+                    card.classList.add('cursando');
+                    btn.textContent = '⏳ Cursando';
+                    credCursando += ramo.creditos;
+                    aviso.style.display = cumpleRequisitos(ramo) ? 'none' : 'block';
+                } else {
+                    btn.textContent = 'Normal';
+                    aviso.style.display = 'none';
+                }
+            });
+
+            const maxSemestre = Math.max(...ramosData.map(r => r.semestre));
+            for (let i = 1; i <= maxSemestre; i++) {
+                const delSem = ramosData.filter(r => r.semestre === i);
+                const pasados = delSem.filter(r => prog.aprobados.includes(limpiarCodigo(r.codigo))).length;
+                const badge = document.getElementById(`progreso-${i}`);
+                if (badge) {
+                    badge.textContent = `${pasados}/${delSem.length}`;
+                    badge.classList.toggle('completado', pasados === delSem.length && delSem.length > 0);
+                }
+            }
+
+            const pct = ramosData.length > 0 ? Math.round((prog.aprobados.length / ramosData.length) * 100) : 0;
+            document.getElementById('total-creditos').textContent = credCursando;
+            document.getElementById('creditos-aprobados').textContent = `${credAprobados} / ${totalCreditosCarrera}`;
+            document.getElementById('porcentaje-avance').textContent = `${pct}% (${prog.aprobados.length}/${ramosData.length} ramos)`;
+
+            renderizarPanelHorario();
+        }
+
+        function resaltarConexiones(codSeleccionado) {
+            const ramosData = getDefinicionActiva().ramos;
+            const ramoActual = ramosData.find(r => limpiarCodigo(r.codigo) === codSeleccionado);
+            if (!ramoActual) return;
+
+            contenedorMalla.classList.add('activa');
+            Object.values(ramosDOM).forEach(el => el.classList.remove('seleccionado', 'abre', 'es-requisito'));
+
+            if (ramosDOM[codSeleccionado]) {
+                ramosDOM[codSeleccionado].classList.add('seleccionado');
+            }
+
+            ramoActual.requisitos.forEach(req => {
+                const reqLimpio = limpiarCodigo(req);
+                if (ramosDOM[reqLimpio]) ramosDOM[reqLimpio].classList.add('es-requisito');
+            });
+
+            ramosData.forEach(r => {
+                const reqsLimpios = r.requisitos.map(limpiarCodigo);
+                if (reqsLimpios.includes(codSeleccionado)) {
+                    const codAbre = limpiarCodigo(r.codigo);
+                    if (ramosDOM[codAbre]) ramosDOM[codAbre].classList.add('abre');
+                }
+            });
+        }
+
+        // =========================================================================
+        // 6. PARSER CSV / EXCEL Y CONSTRUCTOR DE HORARIOS (POR PERFIL)
+        // =========================================================================
+        function parsearTextoCSV(texto) {
+            const lineas = texto.split(/\r?\n/).filter(l => l.trim().length > 0);
+            if (lineas.length === 0) return [];
+
+            let puntosYComa = 0;
+            let comas = 0;
+            lineas.slice(0, 10).forEach(l => {
+                let enComillas = false;
+                for (let ch of l) {
+                    if (ch === '"') enComillas = !enComillas;
+                    else if (!enComillas && ch === ';') puntosYComa++;
+                    else if (!enComillas && ch === ',') comas++;
+                }
+            });
+            const sep = puntosYComa >= comas ? ';' : ',';
+
+            return lineas.map(linea => {
+                const celdas = [];
+                let actual = '';
+                let enComillas = false;
+                for (let i = 0; i < linea.length; i++) {
+                    const ch = linea[i];
+                    if (ch === '"') {
+                        if (enComillas && linea[i + 1] === '"') {
+                            actual += '"';
+                            i++;
+                        } else {
+                            enComillas = !enComillas;
+                        }
+                    } else if (ch === sep && !enComillas) {
+                        celdas.push(actual.trim());
+                        actual = '';
+                    } else {
+                        actual += ch;
+                    }
+                }
+                celdas.push(actual.trim());
+                return celdas;
+            });
+        }
+
+        function normalizarDia(prefijo) {
+            const p = normalizarTexto(prefijo).slice(0, 2);
+            if (p === 'lu') return 'Lunes';
+            if (p === 'ma') return 'Martes';
+            if (p === 'mi') return 'Miercoles';
+            if (p === 'ju') return 'Jueves';
+            if (p === 'vi') return 'Viernes';
+            return '';
+        }
+
+        function aMinutos(horaStr) {
+            const [h, m] = String(horaStr).split(':').map(Number);
+            return (h || 0) * 60 + (m || 0);
+        }
+
+        function extraerOfertaDesdeMatriz(matriz) {
+            const mapa = {};
+            // Regex generalizada para códigos multi-universidad (ej. MAT111, INF-134, ICS1113)
+            const regexCodigo = /\b([A-Z]{2,5})\s*[-]?\s*(\d{2,5})\b/i;
+            const regexBloque = /\b(Lu|Ma|Mi|Mié|Ju|Vi)[a-záéíóú]*\s*(\d{1,2}:\d{2})\s*[-–a]\s*(\d{1,2}:\d{2})/i;
+
+            let colAsignatura = -1;
+            let colSeccion = -1;
+            let colDocente = -1;
+            let filaInicio = 0;
+
+            for (let i = 0; i < Math.min(20, matriz.length); i++) {
+                const fila = matriz[i].map(c => normalizarTexto(c));
+                const idxAsig = fila.findIndex(c => c.includes('asignatura') || c.includes('ramo') || c.includes('curso') || c.includes('sigla'));
+                const idxSec = fila.findIndex(c => c === 'seccion' || c.startsWith('secc') || c === 'paralelo');
+                if (idxAsig !== -1 && idxSec !== -1 && idxAsig !== idxSec) {
+                    colAsignatura = idxAsig;
+                    colSeccion = idxSec;
+                    colDocente = fila.findIndex(c => c.includes('docente') || c.includes('profesor'));
+                    filaInicio = i + 1;
+                    break;
+                }
+            }
+
+            for (let r = filaInicio; r < matriz.length; r++) {
+                const fila = matriz[r];
+                if (!Array.isArray(fila) || fila.length < 2) continue;
+
+                let idxAsigActual = colAsignatura;
+                let textoAsig = idxAsigActual >= 0 ? String(fila[idxAsigActual] || '').trim() : '';
+
+                if (!regexCodigo.test(textoAsig)) {
+                    idxAsigActual = fila.findIndex(celda => regexCodigo.test(String(celda || '')));
+                    if (idxAsigActual === -1) continue;
+                    textoAsig = String(fila[idxAsigActual]).trim();
+                }
+
+                const matchCod = textoAsig.match(regexCodigo);
+                if (!matchCod) continue;
+                const codLimpio = (matchCod[1] + matchCod[2]).toUpperCase();
+
+                const esCoordinacion = normalizarTexto(textoAsig).includes('coordinacion');
+                const idxSecActual = colSeccion >= 0 ? colSeccion : idxAsigActual + 1;
+                const idxDocActual = colDocente >= 0 ? colDocente : idxSecActual + 1;
+
+                const seccion = String(fila[idxSecActual] || '1').trim();
+                const docente = String(fila[idxDocActual] || 'Por definir').trim();
+
+                const bloques = [];
+                for (let c = idxSecActual + 1; c < fila.length; c++) {
+                    const valorCelda = String(fila[c] || '').trim();
+                    const mHora = valorCelda.match(regexBloque);
+                    if (mHora) {
+                        const dia = normalizarDia(mHora[1]);
+                        const inicio = mHora[2].padStart(5, '0');
+                        const fin = mHora[3].padStart(5, '0');
+
+                        let sala = '';
+                        if (c + 1 < fila.length) {
+                            const sigCelda = String(fila[c + 1] || '').trim();
+                            if (sigCelda && sigCelda !== '-' && !regexBloque.test(sigCelda)) {
+                                sala = sigCelda;
+                            }
+                        }
+
+                        if (dia) {
+                            bloques.push({
+                                dia,
+                                inicio,
+                                fin,
+                                horarioTexto: `${mHora[1]} ${inicio} - ${fin}`,
+                                sala
+                            });
+                        }
+                    }
+                }
+
+                if ((esCoordinacion || seccion === '100') && bloques.length === 0) {
+                    continue;
+                }
+
+                if (!mapa[codLimpio]) mapa[codLimpio] = [];
+                const existente = mapa[codLimpio].find(s => s.seccion === seccion);
+                if (existente) {
+                    bloques.forEach(b => {
+                        if (!existente.bloques.some(eb => eb.dia === b.dia && eb.inicio === b.inicio)) {
+                            existente.bloques.push(b);
+                        }
+                    });
+                } else {
+                    mapa[codLimpio].push({ seccion, docente, bloques });
+                }
+            }
+
+            return mapa;
+        }
+
+        function renderizarPanelHorario() {
+            const ramosData = getDefinicionActiva().ramos;
+            const prog = getProgresoActivo();
+            const ofertaHoraria = prog.ofertaHoraria || {};
+
+            const contSelectores = document.getElementById('selectores-secciones');
+            const alertaTopes = document.getElementById('alerta-topes');
+            const btnBorrarCsv = document.getElementById('btn-borrar-csv');
+            const estadoCarga = document.getElementById('estado-carga');
+
+            const totalRamosEnOferta = Object.keys(ofertaHoraria).length;
+            if (totalRamosEnOferta > 0) {
+                estadoCarga.textContent = `✅ Oferta activa: ${prog.nombreArchivoOferta || 'Guardada'} (${totalRamosEnOferta} asignaturas)`;
+                btnBorrarCsv.style.display = 'inline-flex';
+            } else {
+                estadoCarga.textContent = 'Sin archivo cargado. Sube tu CSV/Excel de oferta académica para elegir secciones.';
+                btnBorrarCsv.style.display = 'none';
+            }
+
+            contSelectores.innerHTML = '';
+            ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes'].forEach(d => {
+                document.getElementById(`grid-${d}`).innerHTML = '';
+                document.getElementById(`count-${d}`).textContent = '';
+            });
+            alertaTopes.style.display = 'none';
+
+            if (prog.cursando.length === 0) {
+                contSelectores.innerHTML = `
+                    <div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.85rem;">
+                        No tienes ramos marcados como <b>⏳ Cursando</b> en este perfil. Marca los ramos que tomarás este semestre en la malla inferior para elegir sus secciones aquí.
+                    </div>
+                `;
+                return;
+            }
+
+            const bloquesActivosPorDia = { Lunes: [], Martes: [], Miercoles: [], Jueves: [], Viernes: [] };
+
+            prog.cursando.forEach(codCursando => {
+                const ramoObj = ramosData.find(r => limpiarCodigo(r.codigo) === codCursando);
+                if (!ramoObj) return;
+
+                const seccionesRamo = ofertaHoraria[codCursando] || [];
+                const card = document.createElement('div');
+                card.className = 'selector-card';
+
+                let secElegida = prog.seccionesElegidas[codCursando];
+                if (seccionesRamo.length > 0 && !seccionesRamo.some(s => s.seccion === secElegida)) {
+                    secElegida = seccionesRamo[0].seccion;
+                    prog.seccionesElegidas[codCursando] = secElegida;
+                    guardarEstadoGlobal();
+                }
+
+                let opcionesHTML = '';
+                if (seccionesRamo.length > 0) {
+                    opcionesHTML = seccionesRamo.map(s => `
+                        <option value="${s.seccion}" ${s.seccion === secElegida ? 'selected' : ''}>
+                            Sec. ${s.seccion} — ${s.docente} (${s.bloques.length} blq.)
+                        </option>
+                    `).join('');
+                } else {
+                    opcionesHTML = `<option value="">Sin datos en el CSV cargado</option>`;
+                }
+
+                card.innerHTML = `
+                    <div class="selector-card-top">
+                        <span class="selector-codigo tabular">${ramoObj.codigo}</span>
+                        <span class="selector-nombre" title="${ramoObj.nombre}">${ramoObj.nombre}</span>
+                    </div>
+                    <select class="selector-select" data-codigo="${codCursando}" aria-label="Elegir sección para ${ramoObj.nombre}">
+                        ${opcionesHTML}
+                    </select>
+                `;
+                contSelectores.appendChild(card);
+
+                const infoSeccion = seccionesRamo.find(s => s.seccion === secElegida);
+                if (infoSeccion) {
+                    infoSeccion.bloques.forEach(b => {
+                        if (bloquesActivosPorDia[b.dia]) {
+                            bloquesActivosPorDia[b.dia].push({
+                                codigo: ramoObj.codigo,
+                                nombre: ramoObj.nombre,
+                                seccion: infoSeccion.seccion,
+                                docente: infoSeccion.docente,
+                                ...b,
+                                minInicio: aMinutos(b.inicio),
+                                minFin: aMinutos(b.fin),
+                                conflictoCon: []
+                            });
+                        }
+                    });
+                }
+            });
+
+            const conflictosDetectados = [];
+            Object.entries(bloquesActivosPorDia).forEach(([dia, lista]) => {
+                lista.sort((a, b) => a.minInicio - b.minInicio);
+
+                for (let i = 0; i < lista.length; i++) {
+                    for (let j = i + 1; j < lista.length; j++) {
+                        const A = lista[i];
+                        const B = lista[j];
+                        if (A.minInicio < B.minFin && B.minInicio < A.minFin) {
+                            A.conflictoCon.push(B.codigo);
+                            B.conflictoCon.push(A.codigo);
+                            conflictosDetectados.push(`${dia}: ${A.codigo} (Sec. ${A.seccion}) choca con ${B.codigo} (Sec. ${B.seccion}) entre ${B.inicio} y ${Math.min(A.minFin, B.minFin) === A.minFin ? A.fin : B.fin}`);
+                        }
+                    }
+                }
+
+                const contDia = document.getElementById(`grid-${dia}`);
+                const countDia = document.getElementById(`count-${dia}`);
+                countDia.textContent = lista.length > 0 ? `${lista.length} blq.` : '';
+
+                if (lista.length === 0) {
+                    contDia.innerHTML = `<div style="color: var(--text-muted); font-size: 0.75rem; text-align: center; margin-top: 1.5rem;">Libre</div>`;
+                } else {
+                    contDia.innerHTML = lista.map(b => `
+                        <div class="bloque-clase ${b.conflictoCon.length > 0 ? 'conflicto' : ''}">
+                            <div class="b-top tabular">
+                                <span>${b.codigo} · Sec. ${b.seccion}</span>
+                                ${b.conflictoCon.length > 0 ? '<span>⚠️ TOPE</span>' : ''}
+                            </div>
+                            <div class="b-nombre">${b.nombre}</div>
+                            <div class="b-hora tabular">🕒 ${b.inicio} - ${b.fin}</div>
+                            <div class="b-meta">👤 ${b.docente}</div>
+                            ${b.sala ? `<div class="b-meta">📍 ${b.sala}</div>` : ''}
+                        </div>
+                    `).join('');
+                }
+            });
+
+            if (conflictosDetectados.length > 0) {
+                alertaTopes.style.display = 'block';
+                alertaTopes.innerHTML = `<b>⚠️ Tope de horario detectado (${conflictosDetectados.length}):</b><br>` + conflictosDetectados.join('<br>');
+            }
+        }
+
+        // =========================================================================
+        // 7. GESTIÓN DE PERFILES Y MODAL IA / JSON
+        // =========================================================================
+        const modalIA = document.getElementById('modal-ia');
+        const feedbackImport = document.getElementById('feedback-import');
+        const feedbackExport = document.getElementById('feedback-export');
+
+        function abrirModalIA(tabId = 'tab-importar') {
+            document.getElementById('texto-prompt-ia').value = PROMPT_GENERATOR_TEMPLATE;
+            document.getElementById('output-json-export').value = JSON.stringify(getDefinicionActiva(), null, 2);
+            feedbackImport.className = 'feedback-msg';
+            feedbackExport.className = 'feedback-msg';
+            activarTabModal(tabId);
+            modalIA.classList.add('abierto');
+        }
+
+        function cerrarModalIA() {
+            modalIA.classList.remove('abierto');
+        }
+
+        function activarTabModal(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('activo', b.dataset.tab === tabId));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('activo', p.id === tabId));
+        }
+
+        function generarIdUnico(idBase) {
+            let candidato = idBase;
+            let contador = 2;
+            while (appState.perfiles[candidato]) {
+                candidato = `${idBase}-${contador}`;
+                contador++;
+            }
+            return candidato;
+        }
+
+        function procesarImportacionJSON(modo) {
+            const raw = document.getElementById('input-json-paste').value;
+            if (!raw.trim()) {
+                feedbackImport.textContent = 'Pega un JSON válido o sube un archivo .json antes de continuar.';
+                feedbackImport.className = 'feedback-msg error';
+                return;
+            }
+
+            const resultado = validarYNormalizarEsquemaCarrera(raw);
+            if (!resultado.valido) {
+                feedbackImport.textContent = `❌ ${resultado.error}`;
+                feedbackImport.className = 'feedback-msg error';
+                return;
+            }
+
+            const esquema = resultado.esquema;
+
+            if (modo === 'nuevo') {
+                const nuevoId = generarIdUnico(esquema.meta.id);
+                esquema.meta.id = nuevoId;
+                appState.perfiles[nuevoId] = {
+                    definicion: esquema,
+                    progreso: crearProgresoVacio()
+                };
+                appState.perfilActivoId = nuevoId;
+            } else if (modo === 'sobrescribir') {
+                const idActual = appState.perfilActivoId;
+                esquema.meta.id = idActual;
+                const codigosNuevos = new Set(esquema.ramos.map(r => limpiarCodigo(r.codigo)));
+                const progActual = getProgresoActivo();
+
+                // Conservar progreso de ramos cuyos códigos sigan existiendo
+                progActual.aprobados = progActual.aprobados.filter(c => codigosNuevos.has(c));
+                progActual.cursando = progActual.cursando.filter(c => codigosNuevos.has(c));
+                appState.perfiles[idActual].definicion = esquema;
+            }
+
+            guardarEstadoGlobal();
+            renderizarAplicacionCompleta();
+            document.getElementById('input-json-paste').value = '';
+            cerrarModalIA();
+        }
+
+        // Eventos del Selector de Perfiles
+        document.getElementById('selector-perfil').addEventListener('change', (e) => {
+            const nuevoId = e.target.value;
+            if (appState.perfiles[nuevoId]) {
+                appState.perfilActivoId = nuevoId;
+                guardarEstadoGlobal();
+                renderizarAplicacionCompleta();
+            }
+        });
+
+        document.getElementById('btn-duplicar-perfil').addEventListener('click', () => {
+            const actual = getPerfilActivo();
+            const copiaDef = clonarObjeto(actual.definicion);
+            const copiaProg = clonarObjeto(actual.progreso);
+            copiaDef.meta.plan = copiaDef.meta.plan ? `${copiaDef.meta.plan} (Copia)` : 'Copia';
+            const nuevoId = generarIdUnico(`${copiaDef.meta.id}-copia`);
+            copiaDef.meta.id = nuevoId;
+
+            appState.perfiles[nuevoId] = { definicion: copiaDef, progreso: copiaProg };
+            appState.perfilActivoId = nuevoId;
+            guardarEstadoGlobal();
+            renderizarAplicacionCompleta();
+        });
+
+        document.getElementById('btn-eliminar-perfil').addEventListener('click', () => {
+            const ids = Object.keys(appState.perfiles);
+            if (ids.length <= 1) return;
+            const meta = getDefinicionActiva().meta;
+            if (confirm(`¿Eliminar el perfil "${meta.carrera} (${meta.universidad})"? Se borrará su progreso guardado.`)) {
+                delete appState.perfiles[appState.perfilActivoId];
+                appState.perfilActivoId = Object.keys(appState.perfiles)[0];
+                guardarEstadoGlobal();
+                renderizarAplicacionCompleta();
+            }
+        });
+
+        // Eventos del Modal IA / JSON
+        document.getElementById('btn-abrir-modal-ia').addEventListener('click', () => abrirModalIA('tab-importar'));
+        document.getElementById('btn-cerrar-modal-ia').addEventListener('click', cerrarModalIA);
+        modalIA.addEventListener('click', (e) => {
+            if (e.target === modalIA) cerrarModalIA();
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => activarTabModal(btn.dataset.tab));
+        });
+
+        document.getElementById('btn-copiar-prompt').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(PROMPT_GENERATOR_TEMPLATE);
+                const btn = document.getElementById('btn-copiar-prompt');
+                const orig = btn.textContent;
+                btn.textContent = '✅ ¡Prompt copiado!';
+                setTimeout(() => { btn.textContent = orig; }, 2000);
+            } catch (e) {
+                document.getElementById('texto-prompt-ia').select();
+            }
+        });
+
+        document.getElementById('input-json-file').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                document.getElementById('input-json-paste').value = ev.target.result;
+                feedbackImport.textContent = `Archivo "${file.name}" cargado. Elige si deseas crear una nueva carrera o sobrescribir la actual.`;
+                feedbackImport.className = 'feedback-msg ok';
+            };
+            reader.readAsText(file, 'utf-8');
+            e.target.value = '';
+        });
+
+        document.getElementById('btn-importar-nuevo').addEventListener('click', () => procesarImportacionJSON('nuevo'));
+        document.getElementById('btn-reemplazar-actual').addEventListener('click', () => {
+            if (confirm('¿Sobrescribir la estructura de la carrera actual con este JSON?')) {
+                procesarImportacionJSON('sobrescribir');
+            }
+        });
+
+        document.getElementById('btn-copiar-json-export').addEventListener('click', async () => {
+            const jsonText = document.getElementById('output-json-export').value;
+            try {
+                await navigator.clipboard.writeText(jsonText);
+                feedbackExport.textContent = '✅ JSON copiado al portapapeles.';
+                feedbackExport.className = 'feedback-msg ok';
+            } catch (e) {
+                document.getElementById('output-json-export').select();
+            }
+        });
+
+        document.getElementById('btn-descargar-json').addEventListener('click', () => {
+            const def = getDefinicionActiva();
+            const blob = new Blob([JSON.stringify(def, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `malla-${def.meta.id || 'carrera'}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // =========================================================================
+        // 8. EVENTOS DE ARCHIVO HORARIO Y MALLA INTERACTIVA
+        // =========================================================================
+        document.getElementById('input-excel').addEventListener('change', (e) => {
+            const archivo = e.target.files[0];
+            if (!archivo) return;
+
+            const esCSV = archivo.name.toLowerCase().endsWith('.csv');
+            const lector = new FileReader();
+
+            lector.onload = function(ev) {
+                try {
+                    const buffer = ev.target.result;
+                    let matriz = [];
+
+                    if (esCSV) {
+                        let texto = new TextDecoder('utf-8').decode(buffer);
+                        if (texto.includes('\uFFFD')) {
+                            texto = new TextDecoder('windows-1252').decode(buffer);
+                        }
+                        matriz = parsearTextoCSV(texto);
+                    } else {
+                        const data = new Uint8Array(buffer);
+                        const wb = XLSX.read(data, { type: 'array' });
+                        const hoja = wb.Sheets[wb.SheetNames[0]];
+                        matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '' });
+                    }
+
+                    const prog = getProgresoActivo();
+                    prog.ofertaHoraria = extraerOfertaDesdeMatriz(matriz);
+                    prog.nombreArchivoOferta = archivo.name;
+                    guardarEstadoGlobal();
+                    renderizarPanelHorario();
+                } catch (err) {
+                    alert('No se pudo procesar el archivo. Verifica que sea un CSV o Excel válido.');
+                    console.error(err);
+                }
+            };
+            lector.readAsArrayBuffer(archivo);
+        });
+
+        document.getElementById('btn-borrar-csv').addEventListener('click', () => {
+            const prog = getProgresoActivo();
+            prog.ofertaHoraria = {};
+            prog.nombreArchivoOferta = '';
+            guardarEstadoGlobal();
+            document.getElementById('input-excel').value = '';
+            renderizarPanelHorario();
+        });
+
+        document.getElementById('selectores-secciones').addEventListener('change', (e) => {
+            if (e.target.matches('.selector-select')) {
+                const cod = e.target.dataset.codigo;
+                getProgresoActivo().seccionesElegidas[cod] = e.target.value;
+                guardarEstadoGlobal();
+                renderizarPanelHorario();
+            }
+        });
+
+        contenedorMalla.addEventListener('click', (e) => {
+            const btnSemestre = e.target.closest('.semestre-header');
+            if (btnSemestre) {
+                e.stopPropagation();
+                const num = parseInt(btnSemestre.dataset.sem, 10);
+                const col = document.getElementById(`semestre-${num}`);
+                const estaColapsado = col.classList.toggle('colapsado');
+                btnSemestre.setAttribute('aria-expanded', !estaColapsado);
+                const prog = getProgresoActivo();
+                if (estaColapsado) {
+                    if (!prog.semestresColapsados.includes(num)) prog.semestresColapsados.push(num);
+                } else {
+                    prog.semestresColapsados = prog.semestresColapsados.filter(s => s !== num);
+                }
+                guardarEstadoGlobal();
+                return;
+            }
+
+            const btnEstado = e.target.closest('[data-action="toggle-estado"]');
+            if (btnEstado) {
+                e.stopPropagation();
+                ciclarEstadoRamo(btnEstado.dataset.codigo);
+                return;
+            }
+
+            const cardRamo = e.target.closest('.ramo');
+            if (cardRamo) {
+                e.stopPropagation();
+                resaltarConexiones(cardRamo.dataset.codigo);
+            }
+        });
+
+        contenedorMalla.addEventListener('contextmenu', (e) => {
+            const cardRamo = e.target.closest('.ramo');
+            if (cardRamo) {
+                e.preventDefault();
+                ciclarEstadoRamo(cardRamo.dataset.codigo);
+            }
+        });
+
+        document.body.addEventListener('click', () => {
+            contenedorMalla.classList.remove('activa');
+            Object.values(ramosDOM).forEach(el => el.classList.remove('seleccionado', 'abre', 'es-requisito'));
+        });
+
+        document.getElementById('buscador-ramo').addEventListener('input', (e) => {
+            const q = normalizarTexto(e.target.value);
+            getDefinicionActiva().ramos.forEach(ramo => {
+                const cod = limpiarCodigo(ramo.codigo);
+                const card = ramosDOM[cod];
+                if (!card) return;
+                const coincide = !q || normalizarTexto(ramo.codigo).includes(q) || normalizarTexto(ramo.nombre).includes(q);
+                card.style.display = coincide ? 'flex' : 'none';
+            });
+        });
+
+        document.getElementById('btn-colapsar-aprobados').addEventListener('click', () => {
+            const ramosData = getDefinicionActiva().ramos;
+            const prog = getProgresoActivo();
+            const maxSemestre = Math.max(...ramosData.map(r => r.semestre));
+            for (let i = 1; i <= maxSemestre; i++) {
+                const delSem = ramosData.filter(r => r.semestre === i);
+                const completo = delSem.length > 0 && delSem.every(r => prog.aprobados.includes(limpiarCodigo(r.codigo)));
+                const col = document.getElementById(`semestre-${i}`);
+                if (completo && col) {
+                    col.classList.add('colapsado');
+                    if (!prog.semestresColapsados.includes(i)) prog.semestresColapsados.push(i);
+                }
+            }
+            guardarEstadoGlobal();
+        });
+
+        document.getElementById('btn-reiniciar').addEventListener('click', () => {
+            if (confirm('¿Seguro que quieres borrar tus ramos marcados como Pasados y Cursando en este perfil?')) {
+                const prog = getProgresoActivo();
+                prog.aprobados = [];
+                prog.cursando = [];
+                guardarEstadoGlobal();
+                sincronizarUI();
+            }
+        });
+
+        // Inicialización
+        renderizarAplicacionCompleta();
+    </script>
+</body>
+</html>
